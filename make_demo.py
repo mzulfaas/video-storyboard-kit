@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
 Generates a real sample PDF storyboard using storyboard_kit CLI
-and renders a clean 20-second 1080p MP4 tutorial/demo video via Playwright + FFmpeg.
+and renders an IDE-style walkthrough video (Explorer + Code Editor + Typing Terminal + PDF Preview tab).
 """
 
 import base64
+import html
 import subprocess
 import tempfile
 from pathlib import Path
@@ -26,7 +27,7 @@ def main() -> None:
         frames_dir = tmp_dir / "extracted_frames"
         pdf_out = DEMO_DIR / "sample_storyboard.pdf"
 
-        # 1. Create a clean 12-second 1280x720 sample clip with FFmpeg
+        # 1. Create a 12-second 1280x720 sample clip with FFmpeg
         subprocess.run(
             [
                 "ffmpeg", "-y", "-f", "lavfi",
@@ -49,7 +50,7 @@ def main() -> None:
             check=True,
         )
 
-        # 3. Extract the 6 JPEG frames via storyboard_kit to embed directly in the visual storyboard preview
+        # 3. Extract the 6 JPEG frames and read real extractor.py snippet
         from storyboard_kit import extract_frames
         frames = extract_frames(sample_mp4, frames_dir, mode="interval", interval_sec=2.0)[:6]
         cards_html = ""
@@ -61,7 +62,13 @@ def main() -> None:
             </div>
             """
 
-        demo_html = f"""<!doctype html>
+        extractor_lines = (ROOT / "storyboard_kit" / "extractor.py").read_text(encoding="utf-8").splitlines()[60:98]
+        code_html = "\n".join(
+            f'<div class="code-line"><span class="ln">{idx}</span><span>{html.escape(line)}</span></div>'
+            for idx, line in enumerate(extractor_lines, start=61)
+        )
+
+        ide_html = f"""<!doctype html>
 <html>
 <head>
 <meta charset="utf-8"/>
@@ -70,69 +77,121 @@ def main() -> None:
   body {{
     width: 1920px;
     height: 1080px;
-    background: #0B1120;
-    color: #F8FAFC;
+    background: #1E1E1E;
+    color: #D4D4D4;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-    overflow: hidden;
-    position: relative;
-  }}
-  .scene {{
-    position: absolute;
-    inset: 0;
-    padding: 80px 100px;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    opacity: 0;
-    transition: opacity 0.45s ease;
+    overflow: hidden;
   }}
-  .scene.active {{ opacity: 1; }}
-  .eyebrow {{
-    font-family: Menlo, Monaco, Consolas, monospace;
-    font-size: 24px;
-    color: #38BDF8;
-    letter-spacing: 2px;
+  .titlebar {{
+    height: 44px;
+    background: #252526;
+    border-bottom: 1px solid #333333;
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    justify-content: space-between;
+    font-size: 16px;
+    color: #CCCCCC;
+  }}
+  .dots {{ display: flex; gap: 10px; }}
+  .dot {{ width: 14px; height: 14px; border-radius: 50%; }}
+  .workspace {{
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }}
+  .sidebar {{
+    width: 310px;
+    background: #252526;
+    border-right: 1px solid #333333;
+    padding: 16px 0;
+    font-size: 16px;
+  }}
+  .sb-title {{
+    padding: 0 18px 12px;
+    font-size: 13px;
+    letter-spacing: 1px;
+    color: #858585;
     text-transform: uppercase;
-    margin-bottom: 18px;
+    font-weight: 700;
   }}
-  h1 {{
-    font-size: 68px;
-    font-weight: 800;
-    line-height: 1.1;
-    margin-bottom: 24px;
-  }}
-  p.lead {{
-    font-size: 32px;
-    color: #CBD5E1;
-    max-width: 1350px;
-    line-height: 1.45;
-  }}
-  .term {{
-    margin-top: 38px;
-    background: #0F172A;
-    border: 2px solid #1E293B;
-    border-left: 8px solid #38BDF8;
-    border-radius: 14px;
-    padding: 36px 42px;
+  .tree-item {{
+    padding: 7px 22px;
+    color: #CCCCCC;
     font-family: Menlo, Monaco, Consolas, monospace;
-    font-size: 26px;
-    line-height: 1.6;
-    color: #E2E8F0;
+    font-size: 15px;
   }}
-  .cmd {{ color: #38BDF8; }}
-  .ok {{ color: #4ADE80; }}
+  .tree-item.indent {{ padding-left: 40px; }}
+  .tree-item.active {{ background: #37373D; color: #FFFFFF; }}
+  .main-col {{
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }}
+  .tabs {{
+    height: 46px;
+    background: #2D2D2D;
+    display: flex;
+    border-bottom: 1px solid #333333;
+  }}
+  .tab {{
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    font-family: Menlo, Monaco, Consolas, monospace;
+    font-size: 15px;
+    color: #969696;
+    border-right: 1px solid #252526;
+  }}
+  .tab.active {{
+    background: #1E1E1E;
+    color: #FFFFFF;
+    border-top: 2px solid #38BDF8;
+  }}
+  .editor-area {{
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background: #1E1E1E;
+  }}
+  .code-pane {{
+    position: absolute;
+    inset: 0;
+    padding: 18px 24px;
+    font-family: Menlo, Monaco, Consolas, monospace;
+    font-size: 17px;
+    line-height: 1.55;
+    color: #D4D4D4;
+    overflow: hidden;
+  }}
+  .code-line {{ display: flex; white-space: pre; }}
+  .ln {{ width: 52px; color: #858585; user-select: none; }}
+  .pdf-pane {{
+    position: absolute;
+    inset: 0;
+    background: #2B2B2B;
+    padding: 22px 44px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }}
+  .pdf-pane.visible {{ display: flex; }}
   .sb-sheet {{
+    width: 100%;
+    max-width: 1280px;
     background: #FFFFFF;
     color: #0F172A;
-    border-radius: 12px;
+    border-radius: 8px;
     overflow: hidden;
-    box-shadow: 0 24px 60px rgba(0,0,0,0.45);
-    margin-top: 24px;
+    box-shadow: 0 18px 45px rgba(0,0,0,0.5);
   }}
   .sb-header {{
     background: #0F172A;
     color: #FFFFFF;
-    padding: 20px 30px;
+    padding: 14px 24px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -140,87 +199,119 @@ def main() -> None:
   .sb-grid {{
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 18px;
-    padding: 24px;
+    gap: 14px;
+    padding: 18px;
   }}
   .sb-card {{
     background: #F8FAFC;
-    border: 1.5px solid #CBD5E1;
-    border-radius: 8px;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
     overflow: hidden;
   }}
   .sb-card img {{
     width: 100%;
-    height: 220px;
+    height: 165px;
     object-fit: cover;
     display: block;
   }}
   .sb-cap {{
-    padding: 10px 14px;
+    padding: 7px 12px;
     display: flex;
     justify-content: space-between;
     font-weight: 700;
-    font-size: 18px;
+    font-size: 15px;
     color: #0F172A;
   }}
   .ts {{ font-family: Menlo, Monaco, Consolas, monospace; color: #334155; }}
-  .footer-bar {{
-    position: absolute;
-    bottom: 36px;
-    left: 100px;
-    right: 100px;
-    display: flex;
-    justify-content: space-between;
+  .terminal {{
+    height: 310px;
+    background: #181818;
+    border-top: 1px solid #333333;
+    padding: 14px 24px;
     font-family: Menlo, Monaco, Consolas, monospace;
-    font-size: 22px;
-    color: #94A3B8;
+    font-size: 17px;
+    line-height: 1.55;
+  }}
+  .term-head {{
+    font-size: 13px;
+    letter-spacing: 1px;
+    color: #CCCCCC;
+    border-bottom: 1px solid #2D2D2D;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }}
+  .prompt {{ color: #38BDF8; }}
+  .ok {{ color: #4ADE80; }}
+  .muted {{ color: #94A3B8; }}
+  .statusbar {{
+    height: 32px;
+    background: #007ACC;
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    font-size: 14px;
+    font-family: Menlo, Monaco, Consolas, monospace;
   }}
 </style>
 </head>
 <body>
-  <div id="s1" class="scene active">
-    <div class="eyebrow">Open-Source Python + FFmpeg Tool</div>
-    <h1>Convert Marketing Videos into Chronological PDF Storyboards</h1>
-    <p class="lead">Inspect video streams with ffprobe, extract interval or scene-cut keyframes with exact HH:MM:SS timestamps, and render landscape A4 PDFs.</p>
-    <div class="term">
-      <div class="cmd">$ python3 -m storyboard_kit.cli marketing_vsl.mp4 -o storyboard.pdf --mode interval --interval 2</div>
+  <div class="titlebar">
+    <div class="dots">
+      <div class="dot" style="background:#FF5F56"></div>
+      <div class="dot" style="background:#FFBD2E"></div>
+      <div class="dot" style="background:#27C93F"></div>
     </div>
+    <div>video-storyboard-kit — Visual Studio Code</div>
+    <div style="color:#38BDF8;">github.com/mzulfaas/video-storyboard-kit</div>
   </div>
-
-  <div id="s2" class="scene">
-    <div class="eyebrow">Step 1 &amp; 2 • FFmpeg Extraction &amp; Unit Verification</div>
-    <h1>Deterministic Keyframes + Verified Test Suite</h1>
-    <div class="term">
-      <div><span class="cmd">$</span> ffmpeg -i marketing_vsl.mp4 -vf fps=1/2.0,showinfo -fps_mode vfr ...</div>
-      <div class="ok">Generated demo/sample_storyboard.pdf (6 frames from 12.0s video)</div>
-      <br/>
-      <div><span class="cmd">$</span> python3 -m unittest discover -s tests -v</div>
-      <div class="ok">test_end_to_end_synthetic_video_to_pdf ... ok (1 test in 0.20s)</div>
+  <div class="workspace">
+    <div class="sidebar">
+      <div class="sb-title">Explorer: video-storyboard-kit</div>
+      <div class="tree-item">▾ storyboard_kit</div>
+      <div class="tree-item indent">__init__.py</div>
+      <div class="tree-item indent active" id="nav-ext">extractor.py</div>
+      <div class="tree-item indent">pdf_builder.py</div>
+      <div class="tree-item indent">cli.py</div>
+      <div class="tree-item">▾ tests</div>
+      <div class="tree-item indent">test_storyboard_kit.py</div>
+      <div class="tree-item">▾ demo</div>
+      <div class="tree-item indent" id="nav-pdf">sample_storyboard.pdf</div>
+      <div class="tree-item">README.md</div>
     </div>
-  </div>
-
-  <div id="s3" class="scene">
-    <div class="eyebrow">Step 3 • Output: Landscape A4 PDF Storyboard</div>
-    <div class="sb-sheet">
-      <div class="sb-header">
-        <span style="font-size:24px;font-weight:700;">Storyboard: Marketing VSL Launch Cut</span>
-        <span style="font-family:monospace;font-size:18px;color:#94A3B8;">1280x720 • 12.0s • 6 Frames</span>
+    <div class="main-col">
+      <div class="tabs">
+        <div class="tab active" id="tab-ext">extractor.py</div>
+        <div class="tab" id="tab-pdf">sample_storyboard.pdf</div>
       </div>
-      <div class="sb-grid">
-        {cards_html}
+      <div class="editor-area">
+        <div class="code-pane">{code_html}</div>
+        <div class="pdf-pane" id="pdf-pane">
+          <div class="sb-sheet">
+            <div class="sb-header">
+              <span style="font-size:20px;font-weight:700;">Storyboard: Marketing VSL Launch Cut</span>
+              <span style="font-family:monospace;font-size:14px;color:#94A3B8;">1280x720 • 12.0s • 6 Frames</span>
+            </div>
+            <div class="sb-grid">{cards_html}</div>
+          </div>
+        </div>
+      </div>
+      <div class="terminal">
+        <div class="term-head">TERMINAL &nbsp;&nbsp; zsh — video-storyboard-kit</div>
+        <div id="term-body"></div>
       </div>
     </div>
   </div>
-
-  <div class="footer-bar">
-    <span>github.com/mzulfaas/video-storyboard-kit</span>
+  <div class="statusbar">
+    <span>main* &nbsp;|&nbsp; Python 3.14 &nbsp;|&nbsp; FFmpeg</span>
     <span>mzulfaas.github.io</span>
   </div>
 </body>
 </html>
 """
-        html_path = tmp_dir / "demo.html"
-        html_path.write_text(demo_html, encoding="utf-8")
+        html_path = tmp_dir / "ide_demo.html"
+        html_path.write_text(ide_html, encoding="utf-8")
 
         video_dir = tmp_dir / "pw_video"
         video_dir.mkdir()
@@ -233,11 +324,53 @@ def main() -> None:
             )
             page = ctx.new_page()
             page.goto(html_path.as_uri(), wait_until="load")
-            page.wait_for_timeout(5500)
-            page.evaluate("document.getElementById('s1').classList.remove('active'); document.getElementById('s2').classList.add('active');")
-            page.wait_for_timeout(6000)
-            page.evaluate("document.getElementById('s2').classList.remove('active'); document.getElementById('s3').classList.add('active');")
-            page.wait_for_timeout(8000)
+
+            def type_cmd(cmd_text: str) -> None:
+                page.evaluate("""() => {
+                  const tb = document.getElementById('term-body');
+                  const line = document.createElement('div');
+                  line.innerHTML = '<span class="prompt">~/video-storyboard-kit $ </span><span class="typing"></span>';
+                  tb.appendChild(line);
+                }""")
+                for ch in cmd_text:
+                    page.evaluate("""(c) => {
+                      const spans = document.querySelectorAll('#term-body .typing');
+                      spans[spans.length - 1].textContent += c;
+                    }""", ch)
+                    page.wait_for_timeout(45)
+
+            def append_out(html_line: str) -> None:
+                page.evaluate("""(h) => {
+                  const tb = document.getElementById('term-body');
+                  const d = document.createElement('div');
+                  d.innerHTML = h;
+                  tb.appendChild(d);
+                }""", html_line)
+
+            page.wait_for_timeout(1200)
+            type_cmd("python3 -m unittest discover -s tests -v")
+            page.wait_for_timeout(400)
+            append_out('<span class="muted">test_end_to_end_synthetic_video_to_pdf (test_storyboard_kit.TestStoryboardKit) ... </span><span class="ok">ok</span>')
+            page.wait_for_timeout(350)
+            append_out('<span class="ok">Ran 1 test in 0.201s — OK</span>')
+            page.wait_for_timeout(1200)
+
+            type_cmd("python3 -m storyboard_kit.cli marketing_vsl.mp4 -o demo/sample_storyboard.pdf --interval 2")
+            page.wait_for_timeout(600)
+            append_out('<span class="muted">ffprobe: 1280x720, 12.0s -> ffmpeg -vf fps=1/2.0,showinfo -fps_mode vfr</span>')
+            page.wait_for_timeout(450)
+            append_out('<span class="ok">Generated demo/sample_storyboard.pdf (6 frames from 12.0s video)</span>')
+            page.wait_for_timeout(1300)
+
+            # Switch IDE tab to sample_storyboard.pdf
+            page.evaluate("""() => {
+              document.getElementById('tab-ext').classList.remove('active');
+              document.getElementById('tab-pdf').classList.add('active');
+              document.getElementById('nav-ext').classList.remove('active');
+              document.getElementById('nav-pdf').classList.add('active');
+              document.getElementById('pdf-pane').classList.add('visible');
+            }""")
+            page.wait_for_timeout(6500)
             ctx.close()
             browser.close()
 
@@ -253,18 +386,16 @@ def main() -> None:
             check=True,
         )
 
-        # Extract 3 audit frames for visual verification
-        for idx, t in enumerate([2, 8, 15], start=1):
+        for idx, t in enumerate([3, 11, 18], start=1):
             subprocess.run(
                 [
                     "ffmpeg", "-y", "-ss", str(t), "-i", str(out_mp4),
-                    "-frames:v", "1", f"/tmp/vs_audit_{idx}.png",
+                    "-frames:v", "1", f"/tmp/ide_audit_{idx}.png",
                 ],
                 capture_output=True,
                 check=True,
             )
 
-        print(f"PDF={pdf_out} ({pdf_out.stat().st_size} bytes)")
         print(f"MP4={out_mp4} ({out_mp4.stat().st_size} bytes)")
 
 
